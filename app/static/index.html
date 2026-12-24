@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Loyal Puli 1.5-30B — Control Panel</title>
+  <style>
+    :root {
+      --bg: #0c0f14;
+      --card: #151a22;
+      --border: #262e3a;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5;
+    }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--border); background: #0f131a;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+    .badge {
+      font-size: 12px; padding: 3px 9px; border-radius: 999px;
+      border: 1px solid var(--border); background: #1c2330; color: var(--muted);
+    }
+    .badge.ready { color: #86efac; border-color: #14532d; background: #052e16; }
+    .badge.busy { color: #fde68a; border-color: #78350f; background: #451a03; }
+    .badge.err { color: #fca5a5; border-color: #7f1d1d; background: #450a0a; }
+    .attr a { color: #60a5fa; text-decoration: none; }
+    .attr a:hover { text-decoration: underline; }
+    main { max-width: 1120px; margin: 20px auto; padding: 0 20px 40px; }
+    .notice {
+      font-size: 12.5px; color: #fcd34d; background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 9px 12px; margin-bottom: 16px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    h2 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+    .kv { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
+    .kv:last-child { border-bottom: none; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+    input, select, textarea {
+      width: 100%; background: #0c0f14; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 10px; font-size: 13px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button {
+      cursor: pointer; border: 1px solid var(--border); background: #212836; color: var(--text);
+      padding: 8px 12px; border-radius: 6px; font-size: 13px; font-weight: 600;
+    }
+    button:hover { background: #2a3345; }
+    button.primary { background: var(--accent); border-color: #2563eb; color: #fff; }
+    button.danger { background: #7f1d1d; border-color: #991b1b; color: #fee2e2; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    pre {
+      background: #0a0d12; border: 1px solid var(--border); border-radius: 6px; padding: 10px;
+      font-size: 12px; overflow: auto; max-height: 220px; margin: 8px 0 0; white-space: pre-wrap;
+    }
+    .chat-box { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+    .reasoning { background: #101622; border-left: 3px solid #60a5fa; padding: 8px 10px; font-size: 12.5px; color: #93c5fd; margin-bottom: 8px; white-space: pre-wrap; }
+    .answer { background: #0c120e; border-left: 3px solid #22c55e; padding: 8px 10px; font-size: 13px; white-space: pre-wrap; }
+    .hidden { display: none; }
+    .warn-list { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: #fcd34d; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>Loyal Puli 1.5-30B</span>
+      <span id="statusBadge" class="badge">disconnected</span>
+    </div>
+    <div class="attr badge">
+      Powered by Loyal Puli 1.5 by <a href="https://loyal.ai" target="_blank" rel="noopener">Loyal</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="notice">
+      <strong>Tuân thủ LICENSE-NAL.txt (Section 10 &amp; 11):</strong>
+      Khi sử dụng API/UI này, giữ nguyên attribution <em>Powered by Loyal Puli 1.5 by Loyal</em>.
+      Không tích hợp tự động mô hình này với sản phẩm Anthropic (Claude, Claude Code) hoặc dùng outputs để huấn luyện/đánh giá các sản phẩm đó.
+    </div>
+
+    <div id="loginCard" class="card" style="max-width:420px;margin:40px auto;">
+      <h2>Đăng nhập quản trị</h2>
+      <label for="setupPw">SETUP_PASSWORD</label>
+      <input id="setupPw" type="password" placeholder="Nhập SETUP_PASSWORD..." />
+      <div class="row">
+        <button class="primary" onclick="login()">Đăng nhập</button>
+      </div>
+      <div id="loginErr" style="color:var(--err);font-size:12px;margin-top:8px;"></div>
+    </div>
+
+    <div id="dashboard" class="hidden">
+      <div class="grid">
+        <section class="card">
+          <h2>Phần cứng &amp; Preset đề xuất</h2>
+          <div id="hwInfo"></div>
+          <ul id="hwWarnings" class="warn-list"></ul>
+        </section>
+
+        <section class="card">
+          <h2>Vòng đời mô hình</h2>
+          <div id="modelMeta"></div>
+          <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:0;">
+            <div>
+              <label for="backendSel">Backend</label>
+              <select id="backendSel">
+                <option value="auto">auto (đề xuất)</option>
+                <option value="packed_cuda">packed_cuda (6.98 GB)</option>
+                <option value="vllm_bf16">vllm_bf16 (Phase 2)</option>
+              </select>
+            </div>
+            <div>
+              <label for="ctxInput">max_model_len</label>
+              <input id="ctxInput" type="number" min="512" max="1048576" step="1024" value="131072" />
+            </div>
+          </div>
+          <label for="effortSel">Default reasoning_effort</label>
+          <select id="effortSel">
+            <option value="low">low (nhanh, mặc định)</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+            <option value="xhigh">xhigh (rất dài)</option>
+          </select>
+          <div class="row">
+            <button onclick="downloadModel()">1. Tải &amp; Verify</button>
+            <button class="primary" onclick="loadModel()">2. Load Model</button>
+            <button class="danger" onclick="stopModel()">Stop / Giải phóng VRAM</button>
+            <button onclick="deleteCache('bf16')">Xóa cache BF16</button>
+            <button onclick="deleteCache('packed')">Xóa cache Packed</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <h2>Thử nhanh API (OpenAI compatible)</h2>
+        <label for="promptInput">Prompt</label>
+        <textarea id="promptInput" rows="2">Trả lời trong 1 câu: Vì sao nước đá nổi trên mặt nước?</textarea>
+        <div class="row">
+          <select id="chatEffort" style="width:150px;">
+            <option value="low">effort: low</option>
+            <option value="medium">effort: medium</option>
+            <option value="high">effort: high</option>
+            <option value="xhigh">effort: xhigh</option>
+          </select>
+          <input id="chatTemp" type="number" step="0.1" min="0" max="2" value="0" style="width:120px;" title="temperature" />
+          <input id="chatMaxTok" type="number" min="16" max="8192" value="512" style="width:120px;" title="max_tokens" />
+          <button class="primary" onclick="sendTestChat()">Gửi test</button>
+          <span id="chatStats" class="badge"></span>
+        </div>
+        <div id="chatResult" class="chat-box hidden">
+          <div id="chatReasoning" class="reasoning hidden"></div>
+          <div id="chatAnswer" class="answer"></div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <section class="card">
+          <h2>Worker Logs</h2>
+          <pre id="logsPre">(chưa có log)</pre>
+        </section>
+        <section class="card">
+          <h2>Mẫu gọi API (<code>/v1/chat/completions</code>)</h2>
+          <pre id="curlSnippet"></pre>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    let pollTimer = null;
+
+    function fmtBytes(b) {
+      if (!b) return "0 GB";
+      return (b / 1e9).toFixed(2) + " GB";
+    }
+
+    function setBadge(status) {
+      const el = document.getElementById("statusBadge");
+      el.textContent = status;
+      el.className = "badge " + (status === "ready" ? "ready" : status === "error" ? "err" : (status === "idle" ? "" : "busy"));
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        ...opts,
+        headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+        credentials: "same-origin",
+      });
+      if (res.status === 401 && path !== "/admin/login") {
+        document.getElementById("dashboard").classList.add("hidden");
+        document.getElementById("loginCard").classList.remove("hidden");
+        throw new Error("Unauthorized");
+      }
+      return res;
+    }
+
+    async function login() {
+      const password = document.getElementById("setupPw").value;
+      const err = document.getElementById("loginErr");
+      err.textContent = "";
+      try {
+        const res = await api("/admin/login", { method: "POST", body: JSON.stringify({ password }) });
+        if (!res.ok) { err.textContent = "Sai mật khẩu."; return; }
+        document.getElementById("loginCard").classList.add("hidden");
+        document.getElementById("dashboard").classList.remove("hidden");
+        await refresh();
+        if (!pollTimer) pollTimer = setInterval(refresh, 2500);
+      } catch (e) {
+        err.textContent = String(e);
+      }
+    }
+
+    function renderKV(rows) {
+      return rows.map(([k, v]) => `<div class="kv"><span style="color:var(--muted)">${k}</span><span>${v}</span></div>`).join("");
+    }
+
+    async function refresh() {
+      try {
+        const res = await api("/admin/status");
+        if (!res.ok) return;
+        const d = await res.json();
+        const s = d.state;
+        const hw = d.hardware;
+        const p = d.recommended_preset;
+        setBadge(s.status);
+
+        const g = hw.gpus[0];
+        document.getElementById("hwInfo").innerHTML = renderKV([
+          ["GPU", g ? `${g.name} (sm_${g.compute_cap.replace(".", "")})` : "Không có GPU"],
+          ["Driver / CUDA", g ? `${g.driver_version} / ${g.cuda_version || "?"}` : "-"],
+          ["VRAM used / total", g ? `${g.vram_used_mb} / ${g.vram_total_mb} MiB` : "-"],
+          ["RAM avail / total", `${hw.ram_available_gb} / ${hw.ram_total_gb} GB`],
+          ["Disk free / total", `${hw.disk_free_gb} / ${hw.disk_total_gb} GB`],
+          ["Preset đề xuất", `${p.backend} · ${p.dtype} · ctx ${p.max_model_len}`],
+        ]);
+        document.getElementById("hwWarnings").innerHTML = (p.warnings || []).map(w => `<li>${w}</li>`).join("");
+
+        document.getElementById("modelMeta").innerHTML = renderKV([
+          ["Revision", `<code>${(s.revision || "").slice(0, 12)}</code>`],
+          ["Packed cache", d.downloaded ? `Đã tải (${d.packed_disk_gb} GB)` : `Chưa (${fmtBytes(s.download_bytes)} / ${fmtBytes(s.download_total_bytes)})`],
+          ["SHA256 verified", s.verified ? "Có (cached)" : "Chưa"],
+          ["BF16 unpacked", d.unpacked ? `Có (${d.bf16_disk_gb} GB)` : "Không"],
+          ["Backend / PID", `${s.backend || "-"} / ${s.worker_pid || "-"}`],
+          ["Last error", s.last_error ? `<span style="color:var(--err)">${s.last_error}</span>` : "-"],
+        ]);
+
+        document.getElementById("logsPre").textContent = (d.logs || []).join("\n") || "(chưa có log)";
+        const baseUrl = window.location.origin;
+        document.getElementById("curlSnippet").textContent =
+`curl ${baseUrl}/v1/chat/completions \\
+  -H "Authorization: Bearer <API_KEY>" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "${d.config.served_model_name}",
+    "messages": [{"role": "user", "content": "Xin chào!"}],
+    "chat_template_kwargs": {"reasoning_effort": "${d.config.default_reasoning_effort}"},
+    "temperature": 0,
+    "stream": true
+  }'`;
+      } catch (_) {}
+    }
+
+    async function downloadModel() {
+      await api("/admin/download", { method: "POST", body: JSON.stringify({ verify: true }) });
+      refresh();
+    }
+    async function loadModel() {
+      const payload = {
+        backend: document.getElementById("backendSel").value,
+        max_model_len: parseInt(document.getElementById("ctxInput").value, 10) || 131072,
+        default_reasoning_effort: document.getElementById("effortSel").value,
+        auto_download: true,
+      };
+      await api("/admin/load", { method: "POST", body: JSON.stringify(payload) });
+      refresh();
+    }
+    async function stopModel() {
+      await api("/admin/stop", { method: "POST" });
+      refresh();
+    }
+    async function deleteCache(target) {
+      if (!confirm(`Xóa cache '${target}'?`)) return;
+      const res = await api("/admin/cache/delete", { method: "POST", body: JSON.stringify({ target }) });
+      if (!res.ok) alert(await res.text());
+      refresh();
+    }
+
+    async function sendTestChat() {
+      const stats = document.getElementById("chatStats");
+      const box = document.getElementById("chatResult");
+      const rEl = document.getElementById("chatReasoning");
+      const aEl = document.getElementById("chatAnswer");
+      stats.textContent = "running...";
+      box.classList.remove("hidden");
+      rEl.classList.add("hidden");
+      rEl.textContent = "";
+      aEl.textContent = "";
+      const payload = {
+        messages: [{ role: "user", content: document.getElementById("promptInput").value }],
+        chat_template_kwargs: { reasoning_effort: document.getElementById("chatEffort").value },
+        temperature: parseFloat(document.getElementById("chatTemp").value) || 0,
+        max_tokens: parseInt(document.getElementById("chatMaxTok").value, 10) || 512,
+        stream: false,
+      };
+      try {
+        const res = await api("/admin/test-chat", { method: "POST", body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (!res.ok) { aEl.textContent = JSON.stringify(data, null, 2); stats.textContent = `HTTP ${res.status}`; return; }
+        const msg = data.choices[0].message;
+        if (msg.reasoning_content) { rEl.textContent = "[reasoning] " + msg.reasoning_content; rEl.classList.remove("hidden"); }
+        aEl.textContent = msg.tool_calls ? JSON.stringify(msg.tool_calls, null, 2) : (msg.content || "");
+        const t = data.timings || {};
+        stats.textContent = `TTFT ${t.ttft_ms || 0}ms · ${t.decode_tok_s || 0} tok/s · out ${data.usage?.completion_tokens || 0}`;
+      } catch (e) {
+        stats.textContent = "error";
+        aEl.textContent = String(e);
+      }
+    }
+
+    // Attempt auto-session restore
+    api("/admin/status").then(async r => {
+      if (r.ok) {
+        document.getElementById("loginCard").classList.add("hidden");
+        document.getElementById("dashboard").classList.remove("hidden");
+        await refresh();
+        pollTimer = setInterval(refresh, 2500);
+      }
+    }).catch(() => {});
+  </script>
+</body>
+</html>

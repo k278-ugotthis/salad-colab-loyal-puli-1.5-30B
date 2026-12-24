@@ -1,0 +1,67 @@
+# Loyal Puli 1.5-30B — Backend A (Packed CUDA) + Control Plane + Web UI
+# Default: CUDA_FLAVOR=cu130 (sm_75 T4 -> sm_120 RTX 5090, requires host NVIDIA driver R580+).
+# For Volta (V100 sm_70) or older drivers (<R580), build with:
+#   --build-arg CUDA_FLAVOR=cu126
+FROM python:3.12-slim
+
+ARG CUDA_FLAVOR=cu130
+ARG TORCH_VERSION=2.14.1
+ARG BAKE_WEIGHTS=0
+ARG HF_REPO_ID=LoyalAI/Loyal-Puli-1.5-30B
+ARG HF_REVISION=a3a0fa4d2e87904e685058327d790f532a07efcf
+
+LABEL org.opencontainers.image.title="Loyal Puli 1.5-30B Packed CUDA Server"
+LABEL org.opencontainers.image.description="Powered by Loyal Puli 1.5 by Loyal (https://loyal.ai) — NAL v1.0 applies"
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HOST=:: \
+    PORT=8080 \
+    INTERNAL_WORKER_PORT=8001 \
+    DATA_DIR=/data \
+    MODEL_DIR=/data/hf_packed \
+    UNPACK_DIR=/data/bf16 \
+    TRITON_CACHE_DIR=/data/triton_cache \
+    HF_REPO_ID=${HF_REPO_ID} \
+    HF_REVISION=${HF_REVISION} \
+    AUTO_LOAD=false \
+    DEFAULT_REASONING_EFFORT=low \
+    MAX_MODEL_LEN=131072 \
+    RECOVER_MODE=auto \
+    ENABLE_LOGIT_SOFTCAP=1 \
+    HF_HUB_ENABLE_HF_TRANSFER=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl git \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/puli
+
+COPY requirements-gateway.txt requirements-packed.txt ./
+
+# Install PyTorch (pulls matching Triton wheel from the same CUDA index)
+RUN pip install --upgrade pip && \
+    pip install --index-url "https://download.pytorch.org/whl/${CUDA_FLAVOR}" \
+        "torch==${TORCH_VERSION}" && \
+    pip install -r requirements-gateway.txt -r requirements-packed.txt && \
+    python3 -c "import torch, triton, transformers; print('torch', torch.__version__, 'triton', triton.__version__, 'transformers', transformers.__version__)"
+
+COPY app/ ./app/
+COPY scripts/ ./scripts/
+COPY LICENSE README.md ./
+
+RUN mkdir -p /data/hf_packed /data/bf16 /data/triton_cache
+
+# Optional: bake 6.98 GB packed weights into the image for faster SaladCloud cold starts
+RUN if [ "${BAKE_WEIGHTS}" = "1" ]; then \
+      python3 -c "from huggingface_hub import snapshot_download; snapshot_download('${HF_REPO_ID}', revision='${HF_REVISION}', local_dir='/data/hf_packed', ignore_patterns=['assets/*.png'])"; \
+    fi
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${PORT}/live" || exit 1
+
+CMD ["python3", "-m", "app.main"]

@@ -1,0 +1,7 @@
+# Core packed CUDA runner dependencies (install torch + triton from the PyTorch CUDA index separately).
+# Tested by LoyalAI with Python >=3.11, torch 2.14, triton 3.8, transformers 5.25.1.
+transformers==5.25.1
+safetensors>=0.5
+tokenizers>=0.21
+accelerate>=1.0
+hf_transfer>=0.1.8

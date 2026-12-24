@@ -1,0 +1,14 @@
+.git
+.gitignore
+__pycache__
+*.pyc
+.pytest_cache
+.env
+data
+Puli1.5
+Puli1.5-bf16
+tests
+notebooks
+docs
+*.md
+!README.md
