@@ -388,6 +388,7 @@ async def internal_chat_completions(body: dict[str, Any]) -> Any:
         completion_tokens = 0
         first_role_sent = False
         saw_tool_calls = False
+        had_error = False
 
         try:
             async with gen_lock:
@@ -409,6 +410,7 @@ async def internal_chat_completions(body: dict[str, Any]) -> Any:
                     while True:
                         kind, payload = await q.get()
                         if kind == "err":
+                            had_error = True
                             yield _sse({"error": {"message": payload, "type": "server_error"}})
                             break
                         if kind == "done":
@@ -437,43 +439,44 @@ async def internal_chat_completions(body: dict[str, Any]) -> Any:
                                 }
                             )
 
-                    tail = decoder.flush()
-                    tail_events = (parser.feed(tail) if tail else []) + parser.finish()
-                    for ev in tail_events:
-                        if ev.kind == "reasoning":
-                            delta_obj = {"reasoning_content": ev.text}
-                        elif ev.kind == "content":
-                            delta_obj = {"content": ev.text}
-                        elif ev.kind == "tool_calls" and ev.tool_calls:
-                            saw_tool_calls = True
-                            delta_obj = {"tool_calls": ev.tool_calls}
-                        else:
-                            continue
-                        yield _sse(
-                            {
-                                "id": req_id,
-                                "object": "chat.completion.chunk",
-                                "created": created,
-                                "model": model_name,
-                                "choices": [{"index": 0, "delta": delta_obj, "finish_reason": None}],
-                            }
-                        )
+                    if not had_error:
+                        tail = decoder.flush()
+                        tail_events = (parser.feed(tail) if tail else []) + parser.finish()
+                        for ev in tail_events:
+                            if ev.kind == "reasoning":
+                                delta_obj = {"reasoning_content": ev.text}
+                            elif ev.kind == "content":
+                                delta_obj = {"content": ev.text}
+                            elif ev.kind == "tool_calls" and ev.tool_calls:
+                                saw_tool_calls = True
+                                delta_obj = {"tool_calls": ev.tool_calls}
+                            else:
+                                continue
+                            yield _sse(
+                                {
+                                    "id": req_id,
+                                    "object": "chat.completion.chunk",
+                                    "created": created,
+                                    "model": model_name,
+                                    "choices": [{"index": 0, "delta": delta_obj, "finish_reason": None}],
+                                }
+                            )
 
-                    finish_reason = "tool_calls" if saw_tool_calls else meta.get("finish_reason", "stop")
-                    final_chunk: dict[str, Any] = {
-                        "id": req_id,
-                        "object": "chat.completion.chunk",
-                        "created": created,
-                        "model": model_name,
-                        "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
-                    }
-                    if (body.get("stream_options") or {}).get("include_usage"):
-                        final_chunk["usage"] = {
-                            "prompt_tokens": prompt_len,
-                            "completion_tokens": completion_tokens,
-                            "total_tokens": prompt_len + completion_tokens,
+                        finish_reason = "tool_calls" if saw_tool_calls else meta.get("finish_reason", "stop")
+                        final_chunk: dict[str, Any] = {
+                            "id": req_id,
+                            "object": "chat.completion.chunk",
+                            "created": created,
+                            "model": model_name,
+                            "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
                         }
-                    yield _sse(final_chunk)
+                        if (body.get("stream_options") or {}).get("include_usage"):
+                            final_chunk["usage"] = {
+                                "prompt_tokens": prompt_len,
+                                "completion_tokens": completion_tokens,
+                                "total_tokens": prompt_len + completion_tokens,
+                            }
+                        yield _sse(final_chunk)
                     yield b"data: [DONE]\n\n"
                 finally:
                     cancel.set()

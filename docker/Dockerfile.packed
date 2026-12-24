@@ -49,6 +49,11 @@ COPY requirements-gateway.txt requirements-packed.txt ./
 RUN pip install -r requirements-gateway.txt -r requirements-packed.txt && \
     python3 -c "import torch, triton, transformers, huggingface_hub; print('torch', torch.__version__, 'triton', triton.__version__, 'transformers', transformers.__version__, 'hf_hub', huggingface_hub.__version__)"
 
+# Triton 3.8 JIT compiles CUDA launcher stubs using a host C compiler (placed after pip layer to preserve torch cache)
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && \
+    rm -rf /var/lib/apt/lists/* && \
+    gcc --version | head -n1
+
 COPY app/ ./app/
 COPY scripts/ ./scripts/
 COPY LICENSE README.md ./
