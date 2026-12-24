@@ -39,14 +39,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /opt/puli
 
-COPY requirements-gateway.txt requirements-packed.txt ./
-
-# Install PyTorch (pulls matching Triton wheel from the same CUDA index)
+# Install PyTorch (pulls matching Triton wheel from the same CUDA index) in its own cached layer
 RUN pip install --upgrade pip && \
     pip install --index-url "https://download.pytorch.org/whl/${CUDA_FLAVOR}" \
-        "torch==${TORCH_VERSION}" && \
-    pip install -r requirements-gateway.txt -r requirements-packed.txt && \
-    python3 -c "import torch, triton, transformers; print('torch', torch.__version__, 'triton', triton.__version__, 'transformers', transformers.__version__)"
+        "torch==${TORCH_VERSION}"
+
+COPY requirements-gateway.txt requirements-packed.txt ./
+
+RUN pip install -r requirements-gateway.txt -r requirements-packed.txt && \
+    python3 -c "import torch, triton, transformers, huggingface_hub; print('torch', torch.__version__, 'triton', triton.__version__, 'transformers', transformers.__version__, 'hf_hub', huggingface_hub.__version__)"
 
 COPY app/ ./app/
 COPY scripts/ ./scripts/
