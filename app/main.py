@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import logging
 import os
+import socket
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -414,11 +415,38 @@ def create_app(settings: Settings | None = None, manager: ModelManager | None = 
 
 app = create_app() if os.environ.get("PULI_SKIP_DEFAULT_APP") != "1" else None
 
+def _create_dual_stack_socket(host: str, port: int) -> socket.socket:
+    """Bind an AF_INET6 socket with IPV6_V6ONLY=0 so both IPv4 and IPv6 work on one port."""
+    if host == "::":
+        try:
+            sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+            sock.bind(("::", port))
+            sock.listen(2048)
+            sock.set_inheritable(True)
+            return sock
+        except OSError:
+            host = "0.0.0.0"
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((host, port))
+    sock.listen(2048)
+    sock.set_inheritable(True)
+    return sock
+
+
 if __name__ == "__main__":
     cfg = Settings.from_env()
-    uvicorn.run(
+    listen_sock = _create_dual_stack_socket(cfg.host, cfg.port)
+    uv_config = uvicorn.Config(
         create_app(cfg),
-        host=cfg.host,
-        port=cfg.port,
+        fd=listen_sock.fileno(),
         log_level=cfg.log_level.lower(),
     )
+    server = uvicorn.Server(uv_config)
+    try:
+        server.run(sockets=[listen_sock])
+    finally:
+        listen_sock.close()

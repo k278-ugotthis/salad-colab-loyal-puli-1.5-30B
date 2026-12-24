@@ -308,7 +308,7 @@ class ModelManager:
             def _run_dl() -> dict[str, Any]:
                 from huggingface_hub import snapshot_download
 
-                os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
+                os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
                 snapshot_download(
                     repo_id=self.settings.hf_repo_id,
                     revision=rev,
