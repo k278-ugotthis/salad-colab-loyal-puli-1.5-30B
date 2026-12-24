@@ -288,6 +288,12 @@ async def internal_chat_completions(body: dict[str, Any]) -> Any:
                     elapsed_s = max(1e-6, time.perf_counter() - t0)
                 finally:
                     _state["busy"] = False
+        except Exception as exc:
+            log.exception("Non-stream generation error req=%s", req_id)
+            return JSONResponse(
+                {"error": {"message": str(exc), "type": "server_error"}},
+                status_code=500,
+            )
         finally:
             _state["queue_depth"] = max(0, _state["queue_depth"] - 1)
 

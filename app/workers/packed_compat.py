@@ -207,7 +207,7 @@ def load_packed_runtime(
                 yc = F.scaled_dot_product_attention(
                     qc,
                     kc.repeat_interleave(qc.shape[1] // kc.shape[1], dim=1),
-                    vc.repeat_interleave(vc.shape[1] // vc.shape[1], dim=1),
+                    vc.repeat_interleave(qc.shape[1] // vc.shape[1], dim=1),
                     attn_mask=mask,
                     scale=scale,
                 )
@@ -272,19 +272,6 @@ def load_packed_runtime(
             normed = a * torch.pow(a.square().mean(-1, True) + self.eps, -0.5)
             return normed.to(self.target_dtype).view(*ids.shape, -1)
 
-    class FP32SafeRMSNorm(nn.Module):
-        """Ensures RMSNorm accumulates in FP32 (critical on FP16 where post_norm_eps=1e-8 underflows)."""
-
-        def __init__(self, weight: Any, eps: float, target_dtype: Any) -> None:
-            super().__init__()
-            self.weight = nn.Parameter(weight.to(target_dtype), requires_grad=False)
-            self.eps = eps
-
-        def forward(self, x: Any) -> Any:
-            xf = x.float()
-            y = xf * torch.rsqrt(xf.square().mean(-1, keepdim=True) + self.eps)
-            return (y * self.weight.float()).to(x.dtype)
-
     cfg_raw = json.loads((model_dir / "config.json").read_text(encoding="utf-8"))
     text_cfg = cfg_raw["text_config"]
     c = MuseGlimmerTextConfig(**text_cfg)
@@ -296,11 +283,18 @@ def load_packed_runtime(
     with torch.device("meta"):
         m = MuseGlimmerTextModel(c)
     dev = "cuda"
-    m.rotary_emb = MuseGlimmerTextRotaryEmbedding(c).to(device=dev, dtype=compute_dtype)
+    # Keep rotary_emb.inv_freq in FP32 (matching chat.py) so long-context RoPE frequencies don't lose precision.
+    m.rotary_emb = MuseGlimmerTextRotaryEmbedding(c).to(device=dev)
     m.embed_tokens = PatchedEmbedding(load_file(model_dir / "embedding.st", device=dev), c, compute_dtype)
 
+    # Preserve upstream norm modules verbatim:
+    # - m.norm is MuseGlimmerRMSNorm (FP32 internal, scales by w)
+    # - decoder layer norms are MuseGlimmerTextCenteredRMSNorm (FP32 internal, scales by 1.0 + w)
     h_sd = load_file(model_dir / "head.st", device=dev)
-    m.norm = FP32SafeRMSNorm(h_sd["model.language_model.norm.weight"], c.rms_norm_eps, compute_dtype)
+    m.norm.weight = nn.Parameter(
+        h_sd["model.language_model.norm.weight"].to(device=dev, dtype=compute_dtype),
+        requires_grad=False,
+    )
     head = PatchedMatrix(h_sd, "lm_head.weight")
 
     scales = load_file(model_dir / "scales.st")
@@ -311,8 +305,10 @@ def load_packed_runtime(
             if isinstance(mod, nn.Linear):
                 b.set_submodule(k, PatchedMatrix(ld, k + ".weight"))
             elif "layernorm" in k:
-                eps = getattr(mod, "eps", c.rms_norm_eps)
-                b.set_submodule(k, FP32SafeRMSNorm(ld[k + ".weight"], eps, compute_dtype))
+                mod.weight = nn.Parameter(
+                    ld[k + ".weight"].to(device=dev, dtype=compute_dtype),
+                    requires_grad=False,
+                )
     assert not any(p.is_meta for p in m.parameters()), "Meta parameters left after packed load"
     m.eval()
 

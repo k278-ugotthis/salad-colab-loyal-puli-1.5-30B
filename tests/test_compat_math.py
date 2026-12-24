@@ -67,3 +67,18 @@ def test_utf8_safe_incremental_decoder_for_vietnamese():
     chunks = [dec.push(b) for b in raw_bytes] + [dec.flush()]
     assert all("\ufffd" not in c for c in chunks)
     assert "".join(chunks) == "Tiếng Việt đẹp lắm!"
+
+
+def test_packed_compat_preserves_centered_rmsnorm_and_fp32_rope():
+    from pathlib import Path
+
+    src = Path("app/workers/packed_compat.py").read_text(encoding="utf-8")
+    # Decoder layers use MuseGlimmerTextCenteredRMSNorm (1.0 + weight); never replace with plain RMSNorm.
+    assert "FP32SafeRMSNorm" not in src
+    assert "mod.weight = nn.Parameter(" in src
+    assert "m.norm.weight = nn.Parameter(" in src
+    # Keep rotary_emb.inv_freq in FP32.
+    assert "MuseGlimmerTextRotaryEmbedding(c).to(device=dev)" in src
+    # GQA fallback repeat factor must divide qc by vc.
+    assert "vc.repeat_interleave(qc.shape[1] // vc.shape[1]" in src
+

@@ -244,12 +244,15 @@
         ]);
         document.getElementById("hwWarnings").innerHTML = (p.warnings || []).map(w => `<li>${w}</li>`).join("");
 
+        const wh = d.worker_health || {};
+        window.__puliState = { status: s.status, busy: !!wh.busy, queue: wh.queue_depth || 0 };
         document.getElementById("modelMeta").innerHTML = renderKV([
           ["Revision", `<code>${(s.revision || "").slice(0, 12)}</code>`],
           ["Packed cache", d.downloaded ? `Đã tải (${d.packed_disk_gb} GB)` : `Chưa (${fmtBytes(s.download_bytes)} / ${fmtBytes(s.download_total_bytes)})`],
           ["SHA256 verified", s.verified ? "Có (cached)" : "Chưa"],
           ["BF16 unpacked", d.unpacked ? `Có (${d.bf16_disk_gb} GB)` : "Không"],
           ["Backend / PID", `${s.backend || "-"} / ${s.worker_pid || "-"}`],
+          ["Worker", s.status === "ready" ? `${wh.busy ? "Đang xử lý" : "Rảnh"} · queue ${wh.queue_depth || 0} · peak ${wh.vram_peak_mb || 0} MiB` : "-"],
           ["Last error", s.last_error ? `<span style="color:var(--err)">${s.last_error}</span>` : "-"],
         ]);
 
@@ -274,6 +277,13 @@
       refresh();
     }
     async function loadModel() {
+      const st = window.__puliState || {};
+      if (st.status === "ready") {
+        const msg = st.busy
+          ? "Worker đang xử lý request! Reload sẽ hủy request hiện tại và khởi động lại worker. Tiếp tục?"
+          : "Model đang ở trạng thái ready. Khởi động lại worker với cấu hình mới?";
+        if (!confirm(msg)) return;
+      }
       const payload = {
         backend: document.getElementById("backendSel").value,
         max_model_len: parseInt(document.getElementById("ctxInput").value, 10) || 131072,
